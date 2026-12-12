@@ -28,21 +28,17 @@
   .me { color:var(--acc); font-size:12px; }
   #overlay { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:20px; z-index:10; }
   #overlay .card { width:100%; max-width:340px; }
+  /* added: video, files, live */
+  #videoBox { margin:10px 0 0; display:none; }
+  #video { width:100%; max-height:60vh; background:#000; border-radius:8px; display:block; }
+  #dropZone { border:2px dashed var(--line); border-radius:12px; padding:16px; text-align:center; color:var(--dim); cursor:pointer; }
+  #dropZone.hot, #dropShade.hot { border-color:var(--acc); color:var(--fg); }
+  #dropShade { position:fixed; inset:0; background:rgba(15,17,21,.85); border:3px dashed var(--acc); display:none; align-items:center; justify-content:center; font-size:20px; z-index:9; }
+  #upList div { font-size:13px; padding:4px 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { font-size:11px; padding:1px 5px; border-radius:4px; background:#262a33; color:var(--dim); margin-right:4px; }
+  .liveDot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--acc); margin-right:6px; animation:blink 1s infinite; }
+  @keyframes blink { 50% { opacity:.3; } }
   #toast { position:fixed; bottom:14px; left:50%; transform:translateX(-50%); background:#000; padding:9px 14px; border-radius:8px; display:none; max-width:90%; }
-  details.console { padding:0; margin-top:22px; }
-  details.console summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; padding:12px; color:var(--dim); font-size:13px; text-transform:uppercase; letter-spacing:.08em; }
-  details.console summary::-webkit-details-marker { display:none; }
-  .console-body { border-top:1px solid var(--line); padding:10px; }
-  .console-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .console-controls label { display:flex; gap:6px; align-items:center; color:var(--dim); font-size:13px; }
-  .console-controls input { accent-color:var(--acc); }
-  #consoleLog { height:260px; overflow:auto; margin-top:10px; padding:8px; border-radius:8px; background:#0f1115; font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace; }
-  .log-line { display:flex; gap:7px; align-items:flex-start; padding:2px 0; overflow-wrap:anywhere; }
-  .log-time,.log-source { color:var(--dim); flex:none; }
-  .log-message { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .log-line.log-error { color:#ff7777; }
-  .log-line.log-warn { color:#ffc66d; }
-  .log-line.log-info { color:#aeb3bf; }
 </style>
 </head>
 <body>
@@ -65,15 +61,35 @@
     <button id="toggleBtn" class="acc grow">▶ / ⏸</button>
     <button id="nextBtn">⏭</button>
   </div>
+  <div id="vidCtl" class="row" style="margin-top:10px;display:none">
+    <label class="grow dim"><input type="checkbox" id="showVid"> Show video on this device <span id="vidCache"></span></label>
+    <button id="fsBtn">⛶ Fullscreen</button>
+  </div>
+  <div id="videoBox" style="position:relative"><video id="video" playsinline webkit-playsinline preload="auto"></video>
+    <button id="vidTap" class="acc" style="display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;padding:14px 20px">▶ Tap to play video</button></div>
+  <pre id="vidLog" style="display:none;font-size:11px;max-height:180px;overflow:auto;background:#0f1115;padding:6px;border-radius:6px;white-space:pre-wrap"></pre>
 </div>
 
-<div id="dim" style="display:none;position:fixed;inset:0;background:#000;z-index:99"></div>
-<button id="dimBtn">Dim</button>
+<h2>Add files</h2>
+<div class="card">
+  <div id="dropZone">Drop audio / video files here, or tap to choose<br>
+    <span style="font-size:12px">mp3, m4a, flac, wav, ogg, opus · mp4, webm, mkv, mov</span></div>
+  <input type="file" id="fileIn" multiple accept="audio/*,video/*,.mkv,.flac,.opus" style="display:none">
+  <div id="upList"></div>
+</div>
 
-<h2>Import playlist</h2>
-<div class="card row">
-  <input type="text" id="plUrl" placeholder="Paste YT Music / YouTube playlist or song URL">
-  <button id="importBtn" class="acc">Load</button>
+<h2>YouTube link</h2>
+<div class="card">
+  <div class="row">
+    <input type="text" id="plUrl" placeholder="Paste any YouTube / YT Music link (video, Shorts, playlist)">
+  </div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button id="linkNow" class="acc">▶ Play now</button>
+    <button id="linkQueue">+ Add to queue</button>
+    <button id="linkVid" aria-pressed="false">🎬 Video: off</button>
+    <span class="grow"></span>
+    <button id="importBtn" title="Replace the whole queue with this playlist">Load playlist</button>
+  </div>
 </div>
 
 <h2>Devices</h2>
@@ -83,28 +99,14 @@
 <h2>Queue</h2>
 <div class="card q" id="queue"><span class="dim">Empty</span></div>
 
-<details class="card console" id="consolePanel">
-  <summary><span>Console</span><span class="dim" id="consoleCount">0</span></summary>
-  <div class="console-body">
-    <div class="console-controls">
-      <button id="clearLogsBtn" type="button">Clear</button>
-      <button id="copyLogsBtn" type="button">Copy all</button>
-      <button id="jumpEndBtn" type="button">Jump to end−8s</button>
-      <label><input type="checkbox" id="errorsOnly"> Errors only</label>
-    </div>
-    <div id="consoleLog" role="log" aria-live="polite"></div>
-  </div>
-</details>
-
 <div id="toast"></div>
 <audio id="audio" preload="auto"></audio>
-<audio id="audio2" preload="auto"></audio>
+<div id="dropShade">Drop to add to the queue</div>
 
 <script>
 const $ = id => document.getElementById(id);
-const els = [$('audio'), $('audio2')];
-let audio = els[0];
-let idle = els[1];
+const audioEl = $('audio'), videoEl = $('video');
+let audio = audioEl; // the sync engine drives whichever element is active
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // NOTE: crypto.randomUUID needs HTTPS, so use a plain random id on LAN http
@@ -112,7 +114,7 @@ const myId = localStorage.msId || (localStorage.msId = Math.random().toString(36
 $('nameIn').value = localStorage.msName || (/Android|iPhone/i.test(navigator.userAgent) ? 'Phone' : 'PC');
 
 let ws, S = null, clockOffset = 0, bestRtt = Infinity, samples = [];
-let myOffset = 0, myMuted = false, loadedId = null, idleId = null, idleReadyId = null, idleFailedId = null, handoffDriftTimer = null, dragging = false, joined = false;
+let myOffset = 0, myMuted = false, loadedId = null, dragging = false, joined = false;
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -120,144 +122,18 @@ function toast(msg) {
 }
 const tx = m => ws && ws.readyState === 1 && ws.send(JSON.stringify(m));
 
-// Waker
-let wakeLock = null;
-async function keepScreenOn() {
-  if (!('wakeLock' in navigator)) {
-    tx({ type: 'clientLog', level: 'warn', message: 'wakeLock unavailable (needs HTTPS or the insecure-origin flag)' });
-    return;
-  }
-  try {
-    wakeLock = await navigator.wakeLock.request('screen');
-    wakeLock.addEventListener('release', () => { wakeLock = null; });
-    tx({ type: 'clientLog', level: 'info', message: 'wakeLock acquired' });
-  } catch (e) {
-    tx({ type: 'clientLog', level: 'warn', message: 'wakeLock failed: ' + e.name });
-  }
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !wakeLock) keepScreenOn();
-});
-
-// dim buttons
-$('dimBtn').onclick = () => { $('dim').style.display = 'block'; };
-$('dim').onclick = () => { $('dim').style.display = 'none'; };
-
-// ---------- live server console ----------
-let serverLogs = [], visibleLogs = [], clearedLogIds = new Set();
-function logKey(entry) {
-  return entry.id || [entry.timestamp, entry.level, entry.source, entry.message].join('|');
-}
-function renderConsole() {
-  const box = $('consoleLog');
-  const filtered = $('errorsOnly').checked ? visibleLogs.filter(entry => entry.level === 'error') : visibleLogs;
-  box.textContent = '';
-  for (const entry of filtered) {
-    const line = document.createElement('div');
-    line.className = 'log-line log-' + (['info', 'warn', 'error'].includes(entry.level) ? entry.level : 'info');
-    const time = document.createElement('span');
-    time.className = 'log-time';
-    const parsedTime = new Date(entry.timestamp);
-    time.textContent = Number.isNaN(parsedTime.getTime()) ? String(entry.timestamp || '') : parsedTime.toLocaleTimeString();
-    const source = document.createElement('span');
-    source.className = 'log-source';
-    source.textContent = String(entry.source || 'server');
-    const message = document.createElement('span');
-    message.className = 'log-message';
-    message.textContent = String(entry.message == null ? '' : entry.message);
-    line.append(time, source, message);
-    box.appendChild(line);
-  }
-  $('consoleCount').textContent = String(serverLogs.length);
-  box.scrollTop = box.scrollHeight;
-}
-function receiveLogHistory(entries) {
-  serverLogs = Array.isArray(entries) ? entries.slice(-300) : [];
-  visibleLogs = serverLogs.filter(entry => !clearedLogIds.has(logKey(entry)));
-  renderConsole();
-}
-function receiveLog(entry) {
-  if (!entry) return;
-  serverLogs.push(entry);
-  if (serverLogs.length > 300) serverLogs.splice(0, serverLogs.length - 300);
-  if (!clearedLogIds.has(logKey(entry))) {
-    visibleLogs.push(entry);
-    if (visibleLogs.length > 300) visibleLogs.splice(0, visibleLogs.length - 300);
-  }
-  renderConsole();
-}
-$('clearLogsBtn').onclick = () => {
-  clearedLogIds = new Set(serverLogs.map(logKey));
-  visibleLogs = [];
-  renderConsole();
-};
-$('consolePanel').addEventListener('toggle', () => {
-  if ($('consolePanel').open) $('consoleLog').scrollTop = $('consoleLog').scrollHeight;
-});
-$('errorsOnly').onchange = renderConsole;
-$('jumpEndBtn').onclick = () => {
-  if (!S || !S.track || !Number.isFinite(audio.duration)) {
-    toast('Track duration is not ready');
-    return;
-  }
-  tx({ type: 'seek', pos: Math.max(0, audio.duration - 8) });
-};
-$('copyLogsBtn').onclick = async () => {
-  const text = serverLogs.map(entry => [entry.timestamp, entry.level, entry.source, entry.message].join(' ')).join('\n');
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-    } else {
-      const field = document.createElement('textarea');
-      field.value = text;
-      document.body.appendChild(field);
-      field.select();
-      const copied = document.execCommand('copy');
-      field.remove();
-      if (!copied) throw new Error('Copy command unavailable');
-    }
-    toast('Console copied');
-  } catch {
-    toast('Could not copy console');
-  }
-};
-
-// ---------- browser-side error forwarding ----------
-const pendingClientLogs = [];
-function sendClientLog(level, message) {
-  const entry = { type: 'clientLog', level, message: String(message).slice(0, 500) };
-  if (ws && ws.readyState === 1) tx(entry);
-  else {
-    pendingClientLogs.push(entry);
-    if (pendingClientLogs.length > 20) pendingClientLogs.shift();
-  }
-}
-window.onerror = (message, source, line, column, error) => {
-  const detail = error && (error.stack || error.message) || String(message);
-  sendClientLog('error', 'Window error: ' + detail + (source ? ' (' + source + ':' + line + ':' + column + ')' : ''));
-  return false;
-};
-window.addEventListener('unhandledrejection', event => {
-  const reason = event.reason;
-  const detail = reason instanceof Error ? (reason.stack || reason.message) : String(reason);
-  sendClientLog('error', 'Unhandled promise rejection: ' + detail);
-});
-
 // ---------- connection + clock sync ----------
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => {
     tx({ type: 'hello', id: myId, name: localStorage.msName || $('nameIn').value });
-    while (pendingClientLogs.length) tx(pendingClientLogs.shift());
     samples = [];
     for (let i = 0; i < 8; i++) setTimeout(() => tx({ type: 'ping', t0: Date.now() }), i * 150);
   };
   ws.onclose = () => setTimeout(connect, 1000);
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.type === 'logs') receiveLogHistory(m.entries);
-    else if (m.type === 'log') receiveLog(m.entry);
-    else if (m.type === 'pong') {
+    if (m.type === 'pong') {
       const t1 = Date.now(), rtt = t1 - m.t0;
       samples.push({ rtt, off: m.ts - (m.t0 + rtt / 2) });
       if (samples.length > 10) samples.shift();
@@ -275,89 +151,33 @@ setInterval(() => tx({ type: 'ping', t0: Date.now() }), 5000);
 // ---------- sync engine ----------
 const targetPos = () => (Date.now() + clockOffset - S.anchor) / 1000 + myOffset / 1000;
 
-function loadInto(element, id) {
-  element.src = '/audio/' + id;
-  element.load();
-}
-
-function clearIdle() {
-  idle.pause();
-  idle.removeAttribute('src');
-  idle.load();
-  idleId = null;
-  idleReadyId = null;
-}
-
-function swapElements() {
-  [audio, idle] = [idle, audio];
-  loadedId = idleId;
-  idleId = null;
-  idleReadyId = null;
-  idle.pause();
-  idle.removeAttribute('src');
-  idle.load();
-  audio.muted = myMuted;
-  audio.playbackRate = 1;
-  setMediaSession();
-}
-
 function onState() {
   if (S.track && S.track.id !== loadedId) {
-    if (idleId === S.track.id) {
-      swapElements();
-      const target = targetPos();
-      if (S.playing && target >= 0) {
-        audio.currentTime = target;
-        audio.play().catch(error => {
-          const level = error && error.name === 'NotAllowedError' ? 'warn' : 'error';
-          sendClientLog(level, 'audio.play() rejected: ' + (error && error.message || String(error)));
-        });
-      }
-    } else {
-      audio.pause();
-      clearIdle();
-      idleFailedId = null;
-      loadedId = S.track.id;
-      loadInto(audio, loadedId);
-      setMediaSession();
-    }
+    loadedId = S.track.id;
+    pickMedia(false);
+    audio.src = srcFor(S.track.id);
+    audio.load();
+    setMediaSession();
   }
-  if (!S.track) {
-    audio.pause();
-    loadedId = null;
-    clearIdle();
-    idleFailedId = null;
-  }
-  const nextTrack = S.queue[S.cur + 1];
-  if (nextTrack && idleId !== nextTrack.id && idleFailedId !== nextTrack.id) {
-    clearIdle();
-    idleId = nextTrack.id;
-    loadInto(idle, idleId);
-  } else if (!nextTrack && idleId) {
-    clearIdle();
-    idleFailedId = null;
-  }
+  if (!S.track) { audio.pause(); loadedId = null; }
+  renderVideoUi();
   renderPlayer(); renderQueue(); tick();
 }
 
 function tick() {
   if (!joined || !S || !S.track || S.loading) return;
+  if (audio === videoEl && videoGuard()) return; // added: video-specific resync (see below)
   audio.muted = myMuted;
   if (!S.playing) {
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
     if (!audio.paused) audio.pause();
     if (Math.abs(audio.currentTime - S.pausedPos) > 0.2) audio.currentTime = S.pausedPos;
     return;
   }
   const target = targetPos();
-  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
   if (target < 0) { if (!audio.paused) audio.pause(); return; } // waiting for the shared start time
   if (audio.paused) {
     audio.currentTime = target;
-    audio.play().catch(error => {
-      const level = error && error.name === 'NotAllowedError' ? 'warn' : 'error';
-      sendClientLog(level, 'audio.play() rejected: ' + (error && error.message || String(error)));
-    });
+    audio.play().catch(() => {});
     return;
   }
   const diff = audio.currentTime - target; // + means this device is ahead
@@ -370,82 +190,7 @@ function tick() {
 }
 setInterval(tick, 200);
 
-function handoff() {
-  if (!S || !S.playing || !S.track) return;
-  const nextTrack = S.queue[S.cur + 1];
-  let reason = '';
-  if (!nextTrack) reason = 'no next track';
-  else if (idleId !== nextTrack.id) reason = 'wrong track';
-  else if (idle.readyState < 2) reason = 'not ready';
-  else if (!Number.isFinite(audio.duration)) reason = 'invalid duration';
-  if (reason) {
-    sendClientLog('warn', 'handoff: fallback to server (reason=' + reason + ')');
-    tx({ type: 'ended', anchor: S.anchor, cur: S.cur });
-    return;
-  }
-
-  const old = { cur: S.cur, anchor: S.anchor };
-  const durationMs = audio.duration * 1000;
-  const newAnchor = old.anchor + durationMs;
-  const target = (Date.now() + clockOffset - newAnchor) / 1000 + myOffset / 1000;
-  const nextAudio = idle;
-  if (target > 0) nextAudio.currentTime = target;
-  nextAudio.muted = myMuted;
-  nextAudio.playbackRate = 1;
-  nextAudio.play().catch(error => {
-    const level = error && error.name === 'NotAllowedError' ? 'warn' : 'error';
-    sendClientLog(level, 'handoff playback rejected: ' + (error && error.message || String(error)));
-  });
-  swapElements();
-  S = Object.assign({}, S, {
-    cur: old.cur + 1,
-    track: nextTrack,
-    anchor: newAnchor,
-    loading: false,
-    playing: true,
-    pausedPos: 0
-  });
-  tx({ type: 'advance', cur: old.cur, anchor: old.anchor, durMs: durationMs });
-  sendClientLog('info', 'handoff: local swap OK (next=' + nextTrack.title + ')');
-  clearTimeout(handoffDriftTimer);
-  handoffDriftTimer = setTimeout(() => {
-    if (!S || !S.playing || !S.track || !Number.isFinite(audio.currentTime)) return;
-    const driftMs = Math.round((audio.currentTime - targetPos()) * 1000);
-    sendClientLog('info', 'handoff drift: ' + driftMs + 'ms');
-  }, 2000);
-  renderPlayer();
-  renderQueue();
-}
-
-function mediaErrorMessage(element) {
-  if (!element.error) return 'media could not be loaded';
-  return 'Audio element error (code ' + element.error.code + '): ' +
-    (element.error.message || 'media could not be loaded') +
-    (element.currentSrc ? ' [' + element.currentSrc + ']' : '');
-}
-
-els.forEach(element => {
-  element.addEventListener('ended', () => {
-    if (element === audio) handoff();
-  });
-  element.addEventListener('error', () => {
-    if (element === idle && idleId) {
-      const failedId = idleId;
-      idleId = null;
-      idleReadyId = null;
-      idleFailedId = failedId;
-      sendClientLog('warn', 'idle preload failed: ' + failedId + ' (' + mediaErrorMessage(element) + ')');
-      return;
-    }
-    if (element === audio) sendClientLog('error', mediaErrorMessage(element));
-  });
-  element.addEventListener('canplay', () => {
-    if (element !== idle || !idleId || idleReadyId === idleId) return;
-    idleReadyId = idleId;
-    const track = S && S.queue.find(item => item.id === idleId);
-    sendClientLog('info', 'idle preload ready: ' + (track ? track.title : idleId));
-  });
-});
+audio.addEventListener('ended', () => S && tx({ type: 'ended', anchor: S.anchor, cur: S.cur }));
 
 // ---------- UI ----------
 function renderPlayer() {
@@ -455,7 +200,7 @@ function renderPlayer() {
 }
 function renderQueue() {
   if (!S.queue.length) return ($('queue').innerHTML = '<span class="dim">Empty</span>');
-  $('queue').innerHTML = S.queue.map((t, i) => `<div data-i="${i}" class="${i === S.cur ? 'on' : ''}">${i + 1}. ${esc(t.title)}</div>`).join('');
+  $('queue').innerHTML = S.queue.map((t, i) => `<div data-i="${i}" class="${i === S.cur ? 'on' : ''}">${i + 1}. ${t.video ? '<span class="tag">video</span>' : t.local ? '<span class="tag">file</span>' : ''}${esc(t.title)}</div>`).join('');
 }
 function renderDevices(list) {
   if (!list.length) return;
@@ -496,6 +241,261 @@ $('joinBtn').onclick = () => {
   joined = true;
   connect();
 };
+
+// =====================================================================
+// ADDED: video player. Video tracks play in <video>; the existing sync
+// engine (tick) drives it exactly like the <audio> element.
+// =====================================================================
+videoEl.addEventListener('ended', () => S && tx({ type: 'ended', anchor: S.anchor, cur: S.cur }));
+$('showVid').checked = localStorage.msShowVid !== '0';
+let hasPicture = true;
+
+function pickMedia(keepSrc) {
+  const want = S && S.track && S.track.video && $('showVid').checked ? videoEl : audioEl;
+  if (want === audio) return;
+  const old = audio;
+  old.pause(); old.removeAttribute('src'); old.load();
+  audio = want;
+  audio.muted = myMuted;
+  hasPicture = true;
+  if (keepSrc && loadedId) { audio.src = srcFor(loadedId); audio.load(); } // tick() re-syncs position
+  renderVideoUi();
+}
+function renderVideoUi() {
+  const isVid = !!(S && S.track && S.track.video);
+  $('vidCtl').style.display = isVid ? 'flex' : 'none';
+  $('videoBox').style.display = isVid && audio === videoEl && hasPicture ? 'block' : 'none';
+  maybePrefetch();
+}
+videoEl.addEventListener('loadedmetadata', () => { hasPicture = videoEl.videoWidth > 0; renderVideoUi(); });
+$('showVid').onchange = () => { localStorage.msShowVid = $('showVid').checked ? '1' : '0'; pickMedia(true); };
+$('fsBtn').onclick = () => {
+  if (audio !== videoEl) { $('showVid').checked = true; $('showVid').onchange(); }
+  (videoEl.requestFullscreen || videoEl.webkitEnterFullscreen || (() => {})).call(videoEl);
+};
+
+// =====================================================================
+// ADDED: add files by drag & drop or file picker (uploads to the PC,
+// then they join the shared queue like any other track).
+// =====================================================================
+const upQueue = [];
+let uploading = false;
+function addFiles(files) {
+  for (const f of files) {
+    const row = document.createElement('div');
+    row.textContent = '⏳ ' + f.name;
+    $('upList').prepend(row);
+    upQueue.push({ f, row });
+  }
+  pumpUploads();
+}
+function pumpUploads() {
+  if (uploading || !upQueue.length) return;
+  uploading = true;
+  const { f, row } = upQueue.shift();
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/upload?name=' + encodeURIComponent(f.name));
+  xhr.upload.onprogress = e => { if (e.lengthComputable) row.textContent = `⬆ ${Math.round(e.loaded / e.total * 100)}% · ${f.name}`; };
+  xhr.onload = () => {
+    let r = {}; try { r = JSON.parse(xhr.responseText); } catch {}
+    row.textContent = xhr.status === 200 ? '✓ ' + f.name : '✗ ' + f.name + ' — ' + (r.error || 'failed');
+    if (xhr.status === 200) setTimeout(() => row.remove(), 4000);
+    done();
+  };
+  xhr.onerror = () => { row.textContent = '✗ ' + f.name + ' — network error'; done(); };
+  function done() { uploading = false; pumpUploads(); }
+  xhr.send(f);
+}
+$('dropZone').onclick = () => $('fileIn').click();
+$('fileIn').onchange = () => { addFiles($('fileIn').files); $('fileIn').value = ''; };
+let dragDepth = 0;
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+document.addEventListener('dragenter', e => { if (!joined || !hasFiles(e)) return; dragDepth++; $('dropShade').style.display = 'flex'; });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('dropShade').style.display = 'none'; } });
+document.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; $('dropShade').style.display = 'none';
+  if (joined) addFiles(e.dataTransfer.files);
+});
+
+
+// =====================================================================
+// ADDED: smooth video.
+// 1) Pre-download: the current video (then the next one in the queue) is
+//    fetched completely into this browser and played from that local copy,
+//    so Wi-Fi hiccups can't stall it. Streaming is used until it's ready.
+// 2) Seek-ahead: seeking a video takes time (decode from a keyframe). The
+//    plain "jump to target" therefore always lands late, jumps again, and
+//    stalls in a loop. For video we jump to target + measured seek time,
+//    don't chase while it's buffering, and learn the seek time per device.
+// =====================================================================
+const VID_CACHE_MAX = 1.5e9;  // bytes; bigger files just stream
+const vidCache = new Map();   // id -> blob: URL
+let vidFetch = null;          // { id, got, total }
+const srcFor = id => vidCache.get(id) || '/audio/' + id;
+const nextVideoId = () => { const t = S && S.queue[S.cur + 1]; return t && t.video ? t.id : null; };
+const wantedIds = () => [S && S.track && S.track.video ? S.track.id : null, nextVideoId()].filter(Boolean);
+
+function maybePrefetch() {
+  if (!joined || !S || vidFetch) return;
+  const id = wantedIds().find(id => !vidCache.has(id));
+  if (id) cacheVideo(id);
+  showCache();
+}
+async function cacheVideo(id) {
+  vidFetch = { id, got: 0, total: 0 };
+  try {
+    const res = await fetch('/audio/' + id, { priority: 'low' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    vidFetch.total = +res.headers.get('content-length') || 0;
+    if (vidFetch.total > VID_CACHE_MAX) { vidCache.set(id, '/audio/' + id); return; } // too big: stream it
+    const reader = res.body.getReader(), parts = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); vidFetch.got += value.length;
+      if (!wantedIds().includes(id)) { reader.cancel(); return; } // skipped meanwhile
+      showCache();
+    }
+    const url = URL.createObjectURL(new Blob(parts, { type: res.headers.get('content-type') || 'video/mp4' }));
+    vidCache.set(id, url);
+    for (const [k, u] of vidCache) if (!wantedIds().includes(k)) { if (u.startsWith('blob:')) URL.revokeObjectURL(u); vidCache.delete(k); }
+    // Switching source makes the video reload (a visible pause, long on Android), so only switch
+    // to the local copy if streaming has actually been stalling; otherwise it serves the next replay.
+    if (id === loadedId && !audio.src.startsWith('blob:') && stallId === id && stalls >= 2) {
+      vlog('switching to downloaded copy (stream stalled ' + stalls + 'x)');
+      audio.src = url; audio.load();
+    }
+  } catch (e) {
+    console.warn('video cache', e);
+  } finally {
+    vidFetch = null;
+    setTimeout(maybePrefetch, 500);
+    showCache();
+  }
+}
+function showCache() {
+  const el = $('vidCache'); if (!el) return;
+  const id = S && S.track && S.track.video ? S.track.id : null;
+  if (!id) return (el.textContent = '');
+  if (vidCache.has(id)) el.textContent = (vidCache.get(id).startsWith('blob:') ? '· ✓ downloaded' : '· streaming (large file)') + (nextVideoId() && vidCache.has(nextVideoId()) ? ', next ready' : '');
+  else if (vidFetch && vidFetch.id === id) el.textContent = vidFetch.total ? `· downloading ${Math.round(vidFetch.got / vidFetch.total * 100)}%` : '· downloading…';
+  else el.textContent = '';
+}
+
+let seekLead = 0.35, vidWaiting = false, landCheck = false;
+let stallId = null, stalls = 0;
+videoEl.addEventListener('waiting', () => {
+  vidWaiting = true;
+  if (stallId !== loadedId) { stallId = loadedId; stalls = 0; }
+  stalls++;
+});
+['playing', 'canplay', 'canplaythrough'].forEach(ev => videoEl.addEventListener(ev, () => (vidWaiting = false)));
+videoEl.addEventListener('emptied', () => (vidWaiting = false));
+
+// ---- event log: tap the status line under the title to show it ----
+const vlogLines = [];
+function vlog(msg) {
+  const t = new Date().toTimeString().slice(0, 8);
+  vlogLines.push(`${t} ${msg}`); if (vlogLines.length > 60) vlogLines.shift();
+  if ($('vidLog').style.display !== 'none') $('vidLog').textContent = vlogLines.slice().reverse().join('\n');
+}
+$('status').onclick = () => {
+  const l = $('vidLog'); l.style.display = l.style.display === 'none' ? 'block' : 'none';
+  l.textContent = vlogLines.slice().reverse().join('\n') || '(no video events yet)';
+};
+['pause', 'play', 'playing', 'waiting', 'stalled', 'seeking', 'seeked', 'emptied', 'error'].forEach(ev =>
+  videoEl.addEventListener(ev, () => {
+    let note = '';
+    if (ev === 'pause') note = S && S.playing && targetPos() >= 0 && videoEl.getAttribute('src') ? ' (NOT by the app: browser/system)' : ' (app)';
+    if (ev === 'error' && videoEl.error) note = ' ' + (videoEl.error.message || 'code ' + videoEl.error.code);
+    vlog(ev + note + ' @' + videoEl.currentTime.toFixed(1));
+  }));
+document.addEventListener('visibilitychange', () => vlog('page ' + document.visibilityState));
+
+// ---- tap-to-play when the browser blocks play() (Android does this more often) ----
+let playBlocked = false;
+function videoPlay() {
+  const p = videoEl.play();
+  if (p && p.catch) p.then(() => { playBlocked = false; $('vidTap').style.display = 'none'; })
+    .catch(e => {
+      if (e.name === 'NotAllowedError') {
+        if (!playBlocked) vlog('play() blocked by browser: ' + e.message);
+        playBlocked = true; $('vidTap').style.display = 'block';
+      } else if (e.name !== 'AbortError') vlog('play() failed: ' + e.name);
+    });
+}
+$('vidTap').onclick = () => { playBlocked = false; videoEl.play().then(() => ($('vidTap').style.display = 'none')).catch(e => vlog('tap play failed: ' + e.name)); };
+
+function videoSeek(target, why) {
+  setRate(1);
+  vlog(`resync ${why}: jump to ${(target + seekLead).toFixed(1)} (seek lead ${seekLead.toFixed(2)}s)`);
+  videoEl.currentTime = target + seekLead;
+  landCheck = true; lastSeek = Date.now();
+}
+// change speed only in coarse steps: constant tiny rate changes make Android's decoder hiccup
+function setRate(r) { if (Math.abs(videoEl.playbackRate - r) > 0.004) videoEl.playbackRate = r; }
+let lastSeek = 0;
+
+// Handles every tick for video (tick()'s audio path is unchanged).
+function videoGuard() {
+  if (!S.playing) { $('vidTap').style.display = 'none'; return false; } // paused: tick() handles it as usual
+  const target = targetPos();
+  if (target < 0) return false;                   // waiting for the shared start time
+  videoEl.muted = myMuted;
+  if (videoEl.readyState < 1 || videoEl.seeking) return true; // loading / seeking: wait
+  if (videoEl.paused) {
+    if (playBlocked) { $('status').textContent = 'tap the video to start it'; return true; }
+    if (Math.abs(videoEl.currentTime - target) > 0.3) videoSeek(target, 'start');
+    videoPlay();
+    return true;
+  }
+  if (vidWaiting) { // buffering: don't chase, it only makes it worse
+    $('status').textContent = stalls >= 3 && stallId === loadedId
+      ? 'buffering video… this device\'s Wi-Fi is slower than the video (move closer to the router)'
+      : 'buffering video…';
+    return true;
+  }
+  const diff = videoEl.currentTime - target;
+  if (landCheck) {                                // first look after a seek: learn this device's seek time
+    landCheck = false;
+    seekLead = Math.max(0, Math.min(3, seekLead - diff * 0.7));
+  }
+  // Video: allow ±60 ms (invisible for lip-sync), nudge speed in steps up to 400 ms,
+  // only jump beyond that and never twice within 3 s.
+  const a = Math.abs(diff);
+  if (a > 0.4 && Date.now() - lastSeek > 3000) { videoSeek(target, `drift ${Math.round(diff * 1000)}ms`); return true; }
+  if (a > 0.06) setRate(diff > 0 ? (a > 0.2 ? 0.95 : 0.98) : (a > 0.2 ? 1.05 : 1.02));
+  else if (a < 0.02) setRate(1);
+  if (!dragging && videoEl.duration) $('seekBar').value = (videoEl.currentTime / videoEl.duration) * 1000;
+  $('status').textContent = `drift ${Math.round(diff * 1000)}ms · ping ${Math.round(bestRtt)}ms · tap for log`;
+  return true;
+}
+
+// =====================================================================
+// ADDED: any YouTube link -> Play now / Add to queue (optionally with video).
+// The PC downloads it and it joins the shared queue, so it plays on the
+// same sync clock (anchor, offsets, mute) as everything else.
+// =====================================================================
+let linkVideo = localStorage.msLinkVid === '1';
+function renderLinkVid() {
+  $('linkVid').textContent = linkVideo ? '🎬 Video: on' : '🎬 Video: off';
+  $('linkVid').classList.toggle('acc', linkVideo);
+  $('linkVid').setAttribute('aria-pressed', linkVideo);
+}
+renderLinkVid();
+$('linkVid').onclick = () => { linkVideo = !linkVideo; localStorage.msLinkVid = linkVideo ? '1' : '0'; renderLinkVid(); };
+function sendLink(mode) {
+  const url = $('plUrl').value.trim();
+  if (!url) return toast('Paste a YouTube link first');
+  tx({ type: 'addLink', url, mode, video: linkVideo });
+  toast(linkVideo ? 'Getting video… it starts when downloaded' : 'Getting it…');
+  $('plUrl').value = '';
+}
+$('linkNow').onclick = () => sendLink('now');
+$('linkQueue').onclick = () => sendLink('queue');
+$('plUrl').addEventListener('keydown', e => { if (e.key === 'Enter') sendLink('now'); });
 
 function setMediaSession() {
   if (!('mediaSession' in navigator) || !S.track) return;

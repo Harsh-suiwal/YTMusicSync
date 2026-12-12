@@ -32,3 +32,7 @@ desktop.ini
 # yt-dlp binary if you drop it in the project folder
 yt-dlp.exe
 yt-dlp
+
+# bin files
+.bin/
+bin/
